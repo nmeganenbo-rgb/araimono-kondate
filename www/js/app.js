@@ -98,6 +98,7 @@
       });
       html += "</div>";
     });
+    html += '<div class="empty" id="noHit" hidden>その食材は一覧にありません。別の言い方で探すか、似た食材を選んでください。</div>';
     view.innerHTML = html;
     view.querySelectorAll(".chip").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -113,6 +114,10 @@
     q.addEventListener("keydown", function (e) {
       if (e.key !== "Enter") return;
       clearTimeout(searchTimer);
+      // 「豚肉」のように1語で複数の食材に当てはまるときは、追加せずに候補を表示したままにする
+      var single = !/[と、,\s]/.test(q.value.trim());
+      var cand = searchIngredients(q.value);
+      if (single && cand && Object.keys(cand).length > 1) { e.preventDefault(); Sound.play("search"); q.blur(); return; }
       var found = findIngredients(q.value);
       if (!found.length) { Sound.play("search"); return; }
       e.preventDefault();
@@ -121,15 +126,54 @@
     q.addEventListener("input", function () {
       clearTimeout(searchTimer);
       if (q.value.trim()) searchTimer = setTimeout(function () { Sound.play("search"); }, 350);
-      var v = q.value.trim();
-      var target = window.SYNONYMS[v] || v;
-      view.querySelectorAll(".chip").forEach(function (b) {
-        var n = b.getAttribute("data-ing");
-        b.style.display = !v || n.indexOf(target) >= 0 || n.indexOf(v) >= 0 ? "" : "none";
-      });
+      applySearch(q.value);
     });
     renderBar();
   }
+
+  // ---- 食材の検索 ----
+  // カタカナをひらがなにそろえ、空白を取り除く
+  function norm(t) {
+    return String(t || "").trim().toLowerCase().replace(/\s+/g, "")
+      .replace(/[\u30a1-\u30f6]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); });
+  }
+  // 検索語に合う食材の一覧を返す（名前・読みがな・まとめ語・分類名・言い換えのどれかに合えば表示）
+  function searchIngredients(query) {
+    var v = norm(query);
+    if (!v) return null;
+    var hits = {};
+    var groups = window.SEARCH_GROUPS || {};
+    Object.keys(groups).forEach(function (k) {
+      if (norm(k) === v) groups[k].forEach(function (n) { hits[n] = true; });
+    });
+    window.INGREDIENTS.forEach(function (g) {
+      var catHit = norm(g.cat) === v;
+      g.items.forEach(function (n) {
+        var reading = (window.READINGS && window.READINGS[n]) || "";
+        if (catHit || norm(n).indexOf(v) >= 0 || reading.split(" ").some(function (r) { return r.indexOf(v) >= 0; })) hits[n] = true;
+      });
+    });
+    var syn = window.SYNONYMS[query.trim()];
+    if (syn && !Object.keys(hits).length) hits[syn] = true;
+    return hits;
+  }
+  function applySearch(query) {
+    var hits = searchIngredients(query);
+    var any = false;
+    view.querySelectorAll(".cat").forEach(function (cat) {
+      var chips = cat.nextElementSibling, shown = 0;
+      chips.querySelectorAll(".chip").forEach(function (b) {
+        var ok = !hits || hits[b.getAttribute("data-ing")];
+        b.hidden = !ok;
+        if (ok) shown++;
+      });
+      cat.hidden = chips.hidden = shown === 0;
+      if (shown) any = true;
+    });
+    var none = document.getElementById("noHit");
+    if (none) none.hidden = any;
+  }
+  window.searchIngredients = searchIngredients;
 
   function renderBar() {
     if (location.hash && location.hash !== "#" && location.hash !== "#home") { bar.hidden = true; document.body.classList.remove("has-bar"); return; }
