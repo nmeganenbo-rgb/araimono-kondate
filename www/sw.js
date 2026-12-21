@@ -1,6 +1,6 @@
 // オフラインでも開けるようにするための仕組み（ホーム画面アプリ版用）
 // 中身を更新したら tools/make-sw.py を実行して作り直す（版番号が変わり、iPhone側も更新される）
-const VERSION = "kondate-31bad48f";
+const VERSION = "kondate-21659ba5";
 const FILES = [
   "./",
   "index.html",
@@ -110,7 +110,8 @@ const FILES = [
   "img/recipe30_step4.svg"
 ];
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: "reload" で、ブラウザに残っている古いファイルではなく必ず最新を取りにいく
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

@@ -98,6 +98,7 @@
       });
       html += "</div>";
     });
+    html += '<p class="ver">バージョン ' + esc(window.APP_CONFIG.version) + "</p>";
     html += '<div class="empty" id="noHit" hidden>その食材は一覧にありません。別の言い方で探すか、似た食材を選んでください。</div>';
     view.innerHTML = html;
     view.querySelectorAll(".chip").forEach(function (b) {
@@ -490,7 +491,19 @@
   document.getElementById("help").addEventListener("click", function () { Sound.play("tap"); showTutorial(); });
 
   if (!isNative && "serviceWorker" in navigator && location.protocol === "https:") {
-    try { navigator.serviceWorker.register("sw.js").catch(function () {}); } catch (e) { /* 使えない環境では何もしない */ }
+    try {
+      // 新しい版が入ったら、その場で1回だけ読み込み直して最新にする
+      var hadController = !!navigator.serviceWorker.controller, reloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (!hadController || reloaded) return;
+        reloaded = true;
+        location.reload();
+      });
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
+        // アプリに戻ってきたときにも新しい版がないか確認する
+        document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") reg.update().catch(function () {}); });
+      }).catch(function () {});
+    } catch (e) { /* 使えない環境では何もしない */ }
   }
 
   route();

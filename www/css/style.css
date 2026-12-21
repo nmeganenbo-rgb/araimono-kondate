@@ -83,3 +83,4 @@ table.subs td{padding:6px 4px;border-top:1px solid var(--line)}
 .tut-dots .dot{width:8px;height:8px;border-radius:50%;background:var(--line)}
 .tut-dots .dot.on{background:var(--accent)}
 .tut-next{margin:0 22px}
+.ver{font-size:12px;color:var(--sub);text-align:center;margin:20px 0 0}
