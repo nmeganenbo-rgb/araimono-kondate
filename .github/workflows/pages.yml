@@ -1,5 +1,5 @@
 # iPhone などで「ホーム画面に追加」して使うブラウザ版を、GitHub Pages に公開する設定
-# 初回だけ、リポジトリの Settings → Pages → Source を「GitHub Actions」にしておく
+# 初回だけ、リポジトリの Settings → Pages → Source を「GitHub Actions」にしておく（設定済み）
 name: ホーム画面アプリ版を公開
 
 on:
