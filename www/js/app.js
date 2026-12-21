@@ -132,8 +132,9 @@
   }
 
   function renderBar() {
-    if (location.hash && location.hash !== "#" && location.hash !== "#home") { bar.hidden = true; return; }
+    if (location.hash && location.hash !== "#" && location.hash !== "#home") { bar.hidden = true; document.body.classList.remove("has-bar"); return; }
     bar.hidden = false;
+    document.body.classList.add("has-bar");
     bar.innerHTML = '<div class="inner"><button class="btn ghost" id="clear">クリア</button>' +
       '<button class="btn primary" id="go"' + (selected.size ? "" : " disabled") + ">レシピを見る（" + selected.size + "品選択中）</button></div>";
     document.getElementById("go").onclick = function () { Sound.play("success"); location.hash = "#list"; };
