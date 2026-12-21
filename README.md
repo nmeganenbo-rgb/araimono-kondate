@@ -29,9 +29,8 @@
 
 1. **署名鍵を作り、GitHub の Secrets に登録する**
    `ANDROID_KEYSTORE_BASE64`（鍵ファイルを base64 にしたもの）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` の4つ。登録すると、提出用の `release-aab` も作られる。鍵とパスワードはなくすと二度と更新できないので、安全な場所に保管する。
-2. **広告IDを本番用に差し替える**
-   - `android/app/src/main/res/values/strings.xml` の `admob_app_id`（AdMob の「アプリID」）
-   - `www/js/config.js` の `admobBannerId`（AdMob の「広告ユニットID」）と `adTesting: false`
+2. **広告を本番に切り替える**
+   AdMob のアプリID・広告ユニットIDは設定済み。一般公開するときに `www/js/config.js` の `adTesting` を `false` にする（それまではテスト広告が出る）。
 3. **バージョン番号を上げる**（更新のたび）
    `android/app/build.gradle` の `versionCode` を1つ増やし、`versionName` も変える。
 4. **プライバシーポリシーを用意する**（広告を出すアプリは Google Play で必要）

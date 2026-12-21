@@ -24,7 +24,7 @@
 
         </activity>
 
-        <!-- AdMob のアプリID。いまは Google 公式のテスト用ID。公開前に自分のIDへ差し替える -->
+        <!-- AdMob のアプリID（本番用。値は strings.xml の admob_app_id） -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="@string/admob_app_id" />

@@ -4,5 +4,5 @@
     <string name="title_activity_main">洗い物が少ない献立</string>
     <string name="package_name">jp.araimono.kondate</string>
     <string name="custom_url_scheme">jp.araimono.kondate</string>
-    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_app_id">ca-app-pub-5714376313676863~2826535235</string>
 </resources>
