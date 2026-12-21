@@ -1,6 +1,6 @@
 // オフラインでも開けるようにするための仕組み（ホーム画面アプリ版用）
 // 中身を更新したら tools/make-sw.py を実行して作り直す（版番号が変わり、iPhone側も更新される）
-const VERSION = "kondate-c5b263ba";
+const VERSION = "kondate-b6fc9a28";
 const FILES = [
   "./",
   "index.html",

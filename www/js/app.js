@@ -11,6 +11,55 @@
 
   var selected = loadSelected();
 
+  // ---- 効果音（音声ファイルを使わず、その場で音を作る） ----
+  var SOUND_KEY = "kondate.sound";
+  var Sound = {
+    ctx: null,
+    on: (function () { try { return localStorage.getItem(SOUND_KEY) !== "off"; } catch (e) { return true; } })(),
+    tone: function (freq, start, dur, vol, type, endFreq) {
+      var c = this.ctx, t = c.currentTime + start;
+      var o = c.createOscillator(), g = c.createGain();
+      o.type = type || "sine";
+      o.frequency.setValueAtTime(freq, t);
+      if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(c.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+    },
+    play: function (kind) {
+      if (!this.on) return;
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!this.ctx) this.ctx = new AC();
+        if (this.ctx.state === "suspended") this.ctx.resume();
+        if (kind === "check") { this.tone(620, 0, 0.09, 0.18, "sine", 940); }
+        else if (kind === "uncheck") { this.tone(560, 0, 0.09, 0.14, "sine", 360); }
+        else if (kind === "tap") { this.tone(880, 0, 0.05, 0.10, "triangle"); }
+        else if (kind === "search") { this.tone(700, 0, 0.07, 0.12, "sine"); this.tone(1050, 0.06, 0.09, 0.12, "sine"); }
+        else if (kind === "success") { this.tone(660, 0, 0.10, 0.14, "sine"); this.tone(880, 0.08, 0.10, 0.14, "sine"); this.tone(1320, 0.16, 0.16, 0.12, "sine"); }
+        else if (kind === "error") { this.tone(330, 0, 0.12, 0.12, "triangle"); this.tone(262, 0.1, 0.16, 0.12, "triangle"); }
+      } catch (e) { /* 音が出せない環境では何もしない */ }
+    },
+    toggle: function () {
+      this.on = !this.on;
+      try { localStorage.setItem(SOUND_KEY, this.on ? "on" : "off"); } catch (e) { /* 保存できなくても切り替える */ }
+      renderSoundBtn();
+      if (this.on) this.play("check");
+    }
+  };
+  function renderSoundBtn() {
+    var b = document.getElementById("sound");
+    if (!b) return;
+    b.innerHTML = Sound.on
+      ? '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    b.setAttribute("aria-label", Sound.on ? "効果音をオフにする" : "効果音をオンにする");
+    b.classList.toggle("off", !Sound.on);
+  }
+
   function loadSelected() {
     try { return new Set(JSON.parse(localStorage.getItem(STORE_KEY) || "[]")); } catch (e) { return new Set(); }
   }
@@ -53,21 +102,25 @@
     view.querySelectorAll(".chip").forEach(function (b) {
       b.addEventListener("click", function () {
         var n = b.getAttribute("data-ing");
-        if (selected.has(n)) selected.delete(n); else selected.add(n);
+        if (selected.has(n)) { selected.delete(n); Sound.play("uncheck"); } else { selected.add(n); Sound.play("check"); }
         b.classList.toggle("on");
         saveSelected(); renderBar();
       });
     });
     document.getElementById("mic").addEventListener("click", startVoice);
     var q = document.getElementById("q");
+    var searchTimer = null;
     q.addEventListener("keydown", function (e) {
       if (e.key !== "Enter") return;
+      clearTimeout(searchTimer);
       var found = findIngredients(q.value);
-      if (!found.length) return;
+      if (!found.length) { Sound.play("search"); return; }
       e.preventDefault();
       addFound(found);
     });
     q.addEventListener("input", function () {
+      clearTimeout(searchTimer);
+      if (q.value.trim()) searchTimer = setTimeout(function () { Sound.play("search"); }, 350);
       var v = q.value.trim();
       var target = window.SYNONYMS[v] || v;
       view.querySelectorAll(".chip").forEach(function (b) {
@@ -83,8 +136,8 @@
     bar.hidden = false;
     bar.innerHTML = '<div class="inner"><button class="btn ghost" id="clear">クリア</button>' +
       '<button class="btn primary" id="go"' + (selected.size ? "" : " disabled") + ">レシピを見る（" + selected.size + "品選択中）</button></div>";
-    document.getElementById("go").onclick = function () { location.hash = "#list"; };
-    document.getElementById("clear").onclick = function () { selected.clear(); saveSelected(); renderSelect(); };
+    document.getElementById("go").onclick = function () { Sound.play("success"); location.hash = "#list"; };
+    document.getElementById("clear").onclick = function () { Sound.play(selected.size ? "uncheck" : "tap"); selected.clear(); saveSelected(); renderSelect(); };
   }
 
   // ---- 音声入力（Android アプリでのみ動作） ----
@@ -117,6 +170,7 @@
     found.forEach(function (n) { selected.add(n); });
     saveSelected();
     renderSelect();
+    Sound.play("success");
     showVoiceMsg("追加しました：" + found.join("、"));
   }
 
@@ -124,6 +178,7 @@
     var found = [];
     heard.some(function (h) { found = findIngredients(h); return found.length > 0; });
     if (!found.length) {
+      Sound.play("error");
       showVoiceMsg(heard.length ? "「" + heard[0] + "」から食材が見つかりませんでした。もう一度話すか、タップで選んでください。" : "聞き取れませんでした。もう一度お試しください。");
       return;
     }
@@ -157,6 +212,7 @@
   }
 
   function startVoice() {
+    Sound.play("tap");
     var SR = plugins.SpeechRecognition;
     if (!isNative || !SR) { startWebVoice(); return; }
     SR.available().then(function (r) {
@@ -200,7 +256,7 @@
     }
     view.innerHTML = html;
     view.querySelectorAll(".card").forEach(function (c) {
-      c.addEventListener("click", function () { location.hash = "#recipe-" + c.getAttribute("data-id"); });
+      c.addEventListener("click", function () { Sound.play("tap"); location.hash = "#recipe-" + c.getAttribute("data-id"); });
     });
   }
   function section(level, label, items, noteFn) {
@@ -249,6 +305,7 @@
     view.innerHTML = html;
     view.querySelectorAll(".cut").forEach(function (c) {
       c.addEventListener("click", function (e) {
+        Sound.play("search");
         if (isNative && plugins.Browser) { e.preventDefault(); plugins.Browser.open({ url: c.href }); }
       });
     });
@@ -268,7 +325,9 @@
     renderBar();
     window.scrollTo(0, 0);
   }
-  backBtn.addEventListener("click", function () { history.back(); });
+  backBtn.addEventListener("click", function () { Sound.play("tap"); history.back(); });
+  document.getElementById("sound").addEventListener("click", function () { Sound.toggle(); });
+  renderSoundBtn();
   window.addEventListener("hashchange", route);
 
   // Android の戻るボタン
@@ -330,12 +389,13 @@
     }
     track.addEventListener("scroll", function () { window.requestAnimationFrame(update); });
     next.addEventListener("click", function () {
-      if (idx >= TUTORIAL.length - 1) { close(); return; }
+      if (idx >= TUTORIAL.length - 1) { Sound.play("success"); close(); return; }
+      Sound.play("tap");
       track.scrollTo({ left: (idx + 1) * track.clientWidth, behavior: "smooth" });
     });
-    document.getElementById("tutSkip").addEventListener("click", close);
+    document.getElementById("tutSkip").addEventListener("click", function () { Sound.play("tap"); close(); });
   }
-  document.getElementById("help").addEventListener("click", showTutorial);
+  document.getElementById("help").addEventListener("click", function () { Sound.play("tap"); showTutorial(); });
 
   if (!isNative && "serviceWorker" in navigator && location.protocol === "https:") {
     try { navigator.serviceWorker.register("sw.js").catch(function () {}); } catch (e) { /* 使えない環境では何もしない */ }

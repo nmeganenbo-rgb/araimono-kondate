@@ -59,7 +59,9 @@ table.subs td{padding:6px 4px;border-top:1px solid var(--line)}
 .disclaimer{font-size:12px;color:var(--sub);margin:16px 0 0}
 .count{font-size:13px;color:var(--sub);margin-left:auto}
 [hidden]{display:none !important}
-.help{margin-left:auto;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-weight:700;color:var(--sub);cursor:pointer;flex:none}
+.sound{margin-left:auto;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.sound.off{color:var(--sub)}
+.help{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-weight:700;color:var(--sub);cursor:pointer;flex:none}
 .tutorial{position:fixed;inset:0;z-index:20;background:rgba(43,38,34,.55);display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
 .tut-card{position:relative;background:var(--bg);border-radius:20px;width:100%;max-width:420px;padding:16px 0 18px;display:flex;flex-direction:column;max-height:100%}
 .tut-skip{position:absolute;top:10px;right:12px;border:0;background:none;color:var(--sub);font-size:14px;padding:6px 8px;cursor:pointer;z-index:1}
