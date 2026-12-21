@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FBF7F0">
+<title>洗い物が少ない献立</title>
+<meta name="claude:search" content="冷蔵庫にある食材をタップで選ぶと、フライパン1つで作れる洗い物の少ないレシピを提案する献立アプリの試作版。今すぐ作れる、代わりの食材でOK、あと1品で作れるの3段階で表示し、手順ごとのイラストと切り方の検索リンクがある。レシピ検索アプリ、冷蔵庫の残り物レシピ。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="洗い物少献立">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="app-header">
+  <button class="back" id="back" aria-label="戻る" hidden>‹</button>
+  <span class="brand-dot" aria-hidden="true"></span>
+  <h1 id="title">洗い物が少ない献立</h1>
+</header>
+<main id="view"></main>
+<div class="bottom-bar" id="bar"></div>
+<div class="ad" id="ad">広告スペース</div>
+<script src="js/config.js"></script>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

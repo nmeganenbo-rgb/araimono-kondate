@@ -1,0 +1,6 @@
+{
+  "appId": "jp.araimono.kondate",
+  "appName": "洗い物が少ない献立",
+  "webDir": "www",
+  "android": { "backgroundColor": "#FBF7F0" }
+}

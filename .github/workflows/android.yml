@@ -1,0 +1,64 @@
+# GitHub のクラウド上で Android アプリをビルドする設定
+# ・毎回：テスト用の APK（スマホに直接入れて試せる）を作る
+# ・署名鍵を Secrets に登録済みなら：Google Play 提出用の AAB も作る
+name: Android ビルド
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: 依存パッケージを入れる
+        run: npm ci
+
+      - name: Web の中身を Android 側へコピー
+        run: npx cap sync android
+
+      - name: テスト用 APK を作る
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+
+      - name: テスト用 APK を保存
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: 署名鍵を復元（登録済みの場合のみ）
+        if: env.HAS_KEYSTORE == 'true'
+        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > ${{ runner.temp }}/release.keystore
+
+      - name: Google Play 提出用 AAB を作る（登録済みの場合のみ）
+        if: env.HAS_KEYSTORE == 'true'
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease
+
+      - name: AAB を保存（登録済みの場合のみ）
+        if: env.HAS_KEYSTORE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab

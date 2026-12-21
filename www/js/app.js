@@ -1,0 +1,298 @@
+(function () {
+  "use strict";
+  var cap = window.Capacitor;
+  var plugins = (cap && cap.Plugins) || {};
+  var isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  var STORE_KEY = "kondate.selected";
+  var view = document.getElementById("view");
+  var title = document.getElementById("title");
+  var backBtn = document.getElementById("back");
+  var bar = document.getElementById("bar");
+
+  var selected = loadSelected();
+
+  function loadSelected() {
+    try { return new Set(JSON.parse(localStorage.getItem(STORE_KEY) || "[]")); } catch (e) { return new Set(); }
+  }
+  function saveSelected() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(Array.from(selected))); } catch (e) { /* 保存できない環境では無視 */ }
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function img(id, step) { return (window.IMG_SRC ? window.IMG_SRC(id, step) : "img/recipe" + String(id).padStart(2, "0") + "_step" + step + ".svg"); }
+
+  // ---- 判定ロジック ----
+  function judge(recipe) {
+    var subs = [], missing = [];
+    recipe.ing.forEach(function (it) {
+      if (selected.has(it.n)) return;
+      var alt = (it.alt || []).find(function (a) { return selected.has(a); });
+      if (alt) subs.push({ from: it.n, to: alt });
+      else missing.push(it.n);
+    });
+    var level = missing.length === 0 ? (subs.length === 0 ? "ok" : "sub") : (missing.length === 1 ? "need" : "none");
+    var used = recipe.ing.length - missing.length;
+    return { level: level, subs: subs, missing: missing, used: used };
+  }
+
+  // ---- 画面：食材を選ぶ ----
+  function renderSelect() {
+    title.textContent = "洗い物が少ない献立";
+    backBtn.hidden = true;
+    var html = '<p class="lead">冷蔵庫にある食材をタップするか、マイクで話してください。調味料は家にある前提です。</p>' +
+      '<div class="search-row"><input class="search" id="q" type="search" placeholder="食材をさがす（例：豚肉、たまご）" autocomplete="off">' +
+      '<button class="mic" id="mic" aria-label="声で食材を選ぶ"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z" fill="currentColor"/><path d="M18 11a6 6 0 0 1-12 0M12 17v4M8 21h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>' +
+      '<div class="voice-msg" id="voiceMsg" hidden></div>';
+    window.INGREDIENTS.forEach(function (g) {
+      html += '<div class="cat" data-cat>' + esc(g.cat) + '</div><div class="chips">';
+      g.items.forEach(function (n) {
+        html += '<button class="chip' + (selected.has(n) ? " on" : "") + '" data-ing="' + esc(n) + '">' + esc(n) + "</button>";
+      });
+      html += "</div>";
+    });
+    view.innerHTML = html;
+    view.querySelectorAll(".chip").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var n = b.getAttribute("data-ing");
+        if (selected.has(n)) selected.delete(n); else selected.add(n);
+        b.classList.toggle("on");
+        saveSelected(); renderBar();
+      });
+    });
+    document.getElementById("mic").addEventListener("click", startVoice);
+    var q = document.getElementById("q");
+    q.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      var found = findIngredients(q.value);
+      if (!found.length) return;
+      e.preventDefault();
+      addFound(found);
+    });
+    q.addEventListener("input", function () {
+      var v = q.value.trim();
+      var target = window.SYNONYMS[v] || v;
+      view.querySelectorAll(".chip").forEach(function (b) {
+        var n = b.getAttribute("data-ing");
+        b.style.display = !v || n.indexOf(target) >= 0 || n.indexOf(v) >= 0 ? "" : "none";
+      });
+    });
+    renderBar();
+  }
+
+  function renderBar() {
+    if (location.hash && location.hash !== "#" && location.hash !== "#home") { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.innerHTML = '<div class="inner"><button class="btn ghost" id="clear">クリア</button>' +
+      '<button class="btn primary" id="go"' + (selected.size ? "" : " disabled") + ">レシピを見る（" + selected.size + "品選択中）</button></div>";
+    document.getElementById("go").onclick = function () { location.hash = "#list"; };
+    document.getElementById("clear").onclick = function () { selected.clear(); saveSelected(); renderSelect(); };
+  }
+
+  // ---- 音声入力（Android アプリでのみ動作） ----
+  // 話した文から食材名を探す。長い言葉から順に照合し、照合済みの部分は消して二重に拾わない
+  function findIngredients(text) {
+    var names = {};
+    window.INGREDIENTS.forEach(function (g) { g.items.forEach(function (n) { names[n] = n; }); });
+    Object.keys(window.SYNONYMS).forEach(function (k) { if (!names[k]) names[k] = window.SYNONYMS[k]; });
+    var keys = Object.keys(names).sort(function (a, b) { return b.length - a.length; });
+    var rest = text, found = [];
+    keys.forEach(function (k) {
+      var i = rest.indexOf(k);
+      while (i >= 0) {
+        if (found.indexOf(names[k]) < 0) found.push(names[k]);
+        rest = rest.slice(0, i) + " ".repeat(k.length) + rest.slice(i + k.length);
+        i = rest.indexOf(k);
+      }
+    });
+    return found;
+  }
+  window.findIngredients = findIngredients;
+
+  function showVoiceMsg(text) {
+    var el = document.getElementById("voiceMsg");
+    if (!el) return;
+    el.textContent = text; el.hidden = false;
+  }
+
+  function addFound(found) {
+    found.forEach(function (n) { selected.add(n); });
+    saveSelected();
+    renderSelect();
+    showVoiceMsg("追加しました：" + found.join("、"));
+  }
+
+  function handleHeard(heard) {
+    var found = [];
+    heard.some(function (h) { found = findIngredients(h); return found.length > 0; });
+    if (!found.length) {
+      showVoiceMsg(heard.length ? "「" + heard[0] + "」から食材が見つかりませんでした。もう一度話すか、タップで選んでください。" : "聞き取れませんでした。もう一度お試しください。");
+      return;
+    }
+    addFound(found);
+  }
+
+  // ブラウザ版（iPhone のホーム画面アプリなど）の音声認識
+  function startWebVoice() {
+    var W = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!W) {
+      showVoiceMsg("この画面では音声認識が使えません。検索欄でキーボードのマイクを使い「豚こまと玉ねぎ」のように話して、改行キーを押しても追加できます。");
+      return;
+    }
+    var rec;
+    try { rec = new W(); } catch (e) { showVoiceMsg("音声認識を開始できませんでした。"); return; }
+    rec.lang = "ja-JP"; rec.interimResults = false; rec.maxAlternatives = 3;
+    var got = false;
+    showVoiceMsg("聞き取っています…冷蔵庫にある食材を話してください。");
+    rec.onresult = function (ev) {
+      got = true;
+      var alts = ev.results[0] ? Array.prototype.map.call(ev.results[0], function (a) { return a.transcript; }) : [];
+      handleHeard(alts);
+    };
+    rec.onerror = function (ev) {
+      got = true;
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") showVoiceMsg("マイクの使用が許可されていません。設定アプリからSafariのマイクを許可すると使えます。検索欄でキーボードのマイクを使う方法もあります。");
+      else showVoiceMsg("聞き取れませんでした。もう一度お試しください。");
+    };
+    rec.onend = function () { if (!got) showVoiceMsg("聞き取れませんでした。もう一度お試しください。"); };
+    try { rec.start(); } catch (e) { showVoiceMsg("音声認識を開始できませんでした。"); }
+  }
+
+  function startVoice() {
+    var SR = plugins.SpeechRecognition;
+    if (!isNative || !SR) { startWebVoice(); return; }
+    SR.available().then(function (r) {
+      if (!r.available) throw new Error("unavailable");
+      return SR.checkPermissions();
+    }).then(function (p) {
+      return p.speechRecognition === "granted" ? p : SR.requestPermissions();
+    }).then(function (p) {
+      if (p.speechRecognition !== "granted") throw new Error("denied");
+      return SR.start({ language: "ja-JP", maxResults: 3, prompt: "冷蔵庫にある食材を話してください", popup: true, partialResults: false });
+    }).then(function (res) {
+      handleHeard((res && res.matches) || []);
+    }).catch(function (e) {
+      var m = String(e && e.message || "");
+      if (m === "denied") showVoiceMsg("マイクの使用が許可されていません。端末の設定から許可すると使えます。");
+      else if (m === "unavailable") showVoiceMsg("この端末では音声入力が使えません。タップで選んでください。");
+      else showVoiceMsg("聞き取れませんでした。もう一度お試しください。");
+    });
+  }
+
+  // ---- 画面：レシピ一覧 ----
+  function renderList() {
+    title.textContent = "作れるレシピ";
+    backBtn.hidden = false;
+    var groups = { ok: [], sub: [], need: [] };
+    window.RECIPES.forEach(function (r) {
+      var j = judge(r);
+      if (groups[j.level]) groups[j.level].push({ r: r, j: j });
+    });
+    Object.keys(groups).forEach(function (k) { groups[k].sort(function (a, b) { return b.j.used - a.j.used; }); });
+    var html = "";
+    html += section("ok", "今すぐ作れる", groups.ok, function (x) { return "食材はそろっています"; });
+    html += section("sub", "代わりの食材でOK", groups.sub, function (x) {
+      return x.j.subs.map(function (s) { return esc(s.from) + "の代わりに<b>" + esc(s.to) + "</b>"; }).join("、");
+    });
+    html += section("need", "あと1品で作れる", groups.need, function (x) {
+      return '買い足す：<span class="need-item">' + esc(x.j.missing[0]) + "</span>";
+    });
+    if (!groups.ok.length && !groups.sub.length && !groups.need.length) {
+      html = '<div class="empty">選んだ食材で作れるレシピが見つかりませんでした。食材を増やしてみてください。</div>';
+    }
+    view.innerHTML = html;
+    view.querySelectorAll(".card").forEach(function (c) {
+      c.addEventListener("click", function () { location.hash = "#recipe-" + c.getAttribute("data-id"); });
+    });
+  }
+  function section(level, label, items, noteFn) {
+    if (!items.length) return "";
+    var s = '<div class="section-title"><span class="badge ' + level + '">' + label + '</span><span class="count">' + items.length + "品</span></div>";
+    items.forEach(function (x) {
+      s += '<button class="card" data-id="' + x.r.id + '"><img src="' + img(x.r.id, x.r.steps.length) + '" alt="">' +
+        '<div><div class="name">' + esc(x.r.name) + '</div><div class="note">' + noteFn(x) + "</div></div></button>";
+    });
+    return s;
+  }
+
+  // ---- 画面：作り方 ----
+  function linkCuts(text) {
+    var used = {};
+    var re = new RegExp(window.CUT_TERMS.map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|"), "g");
+    var out = "", last = 0, m;
+    while ((m = re.exec(text))) {
+      out += esc(text.slice(last, m.index));
+      if (used[m[0]]) out += esc(m[0]);
+      else { out += '<a class="cut" href="' + searchUrl(m[0] + " 切り方") + '" target="_blank" rel="noopener">' + esc(m[0]) + "</a>"; used[m[0]] = true; }
+      last = m.index + m[0].length;
+    }
+    return out + esc(text.slice(last));
+  }
+  function renderRecipe(id) {
+    var r = window.RECIPES.find(function (x) { return x.id === id; });
+    if (!r) { location.hash = ""; renderSelect(); return; }
+    title.textContent = r.name;
+    backBtn.hidden = false;
+    var j = judge(r);
+    var html = '<span class="tools">' + esc(r.tools) + "</span>";
+    if (j.subs.length) {
+      html += '<div class="callout">' + j.subs.map(function (s) { return esc(s.from) + "の代わりに<b>" + esc(s.to) + "</b>を使えます"; }).join("<br>") + "</div>";
+    }
+    if (j.missing.length) {
+      html += '<div class="callout need">足りない食材：' + j.missing.map(esc).join("、") + "</div>";
+    }
+    html += '<div class="box"><h3>材料（2人分）</h3><div class="mat">' + esc(r.mat) + "</div></div>";
+    r.steps.forEach(function (st, i) {
+      html += '<div class="step"><img src="' + img(r.id, i + 1) + '" alt="手順' + (i + 1) + 'のイラスト"><div class="txt"><span class="num">' + (i + 1) + "</span>" + linkCuts(st) + "</div></div>";
+    });
+    html += '<div class="box"><h3>調味料がないときは</h3><table class="subs">' +
+      window.SEASONING_SUBS.map(function (p) { return "<tr><td>" + esc(p[0]) + "</td><td>→ " + esc(p[1]) + "</td></tr>"; }).join("") + "</table></div>";
+    html += '<p class="disclaimer">分量や加熱時間は目安です。肉や魚は中まで火が通ったことを確認してください。下線のある切り方はタップすると検索できます。</p>';
+    view.innerHTML = html;
+    view.querySelectorAll(".cut").forEach(function (c) {
+      c.addEventListener("click", function (e) {
+        if (isNative && plugins.Browser) { e.preventDefault(); plugins.Browser.open({ url: c.href }); }
+      });
+    });
+    window.scrollTo(0, 0);
+  }
+
+  // ---- 切り方の検索（アプリではカスタムタブ、ブラウザでは新しいタブ） ----
+  function searchUrl(q) { return "https://www.google.com/search?q=" + encodeURIComponent(q); }
+
+  // ---- 画面の切り替え ----
+  function route() {
+    var h = location.hash || "";
+    var m = h.match(/^#recipe-(\d+)$/);
+    if (m) renderRecipe(Number(m[1]));
+    else if (h === "#list") renderList();
+    else renderSelect();
+    renderBar();
+    window.scrollTo(0, 0);
+  }
+  backBtn.addEventListener("click", function () { history.back(); });
+  window.addEventListener("hashchange", route);
+
+  // Android の戻るボタン
+  if (isNative && plugins.App) {
+    plugins.App.addListener("backButton", function () {
+      if (location.hash && location.hash !== "#" && location.hash !== "#home") history.back(); else plugins.App.exitApp();
+    });
+  }
+
+  // ---- 広告（AdMob）。いまはGoogle公式のテスト用IDを使用 ----
+  var ad = document.getElementById("ad");
+  if (isNative && plugins.AdMob) {
+    ad.textContent = ""; ad.classList.add("native");
+    plugins.AdMob.initialize({}).then(function () {
+      return plugins.AdMob.showBanner({
+        adId: window.APP_CONFIG.admobBannerId,
+        adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: window.APP_CONFIG.adTesting
+      });
+    }).catch(function () { /* 広告が出なくてもアプリは使えるようにする */ });
+  }
+
+  if (!isNative && "serviceWorker" in navigator && location.protocol === "https:") {
+    try { navigator.serviceWorker.register("sw.js").catch(function () {}); } catch (e) { /* 使えない環境では何もしない */ }
+  }
+
+  route();
+})();
