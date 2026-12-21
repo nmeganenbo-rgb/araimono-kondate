@@ -109,6 +109,7 @@
       });
     });
     document.getElementById("mic").addEventListener("click", startVoice);
+    if (listening) setMicState(true);
     var q = document.getElementById("q");
     var searchTimer = null;
     q.addEventListener("keydown", function (e) {
@@ -230,6 +231,27 @@
     addFound(found);
   }
 
+  // 聞き取り中の状態（キャンセル用）
+  var listening = null; // { cancel: function } 聞き取り中のときだけ入る
+  function setMicState(on) {
+    var m = document.getElementById("mic");
+    if (!m) return;
+    m.classList.toggle("listening", on);
+    m.setAttribute("aria-label", on ? "音声入力をやめる" : "声で食材を選ぶ");
+    m.innerHTML = on
+      ? '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z" fill="currentColor"/><path d="M18 11a6 6 0 0 1-12 0M12 17v4M8 21h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  }
+  function finishListening() { listening = null; setMicState(false); }
+  function cancelListening(silent) {
+    if (!listening) return;
+    var l = listening;
+    finishListening();
+    l.cancelled = true;
+    try { l.cancel(); } catch (e) { /* すでに止まっていれば何もしない */ }
+    if (!silent) { Sound.play("uncheck"); showVoiceMsg("音声入力をキャンセルしました。"); }
+  }
+
   // ブラウザ版（iPhone のホーム画面アプリなど）の音声認識
   function startWebVoice() {
     var W = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -240,26 +262,44 @@
     var rec;
     try { rec = new W(); } catch (e) { showVoiceMsg("音声認識を開始できませんでした。"); return; }
     rec.lang = "ja-JP"; rec.interimResults = false; rec.maxAlternatives = 3;
-    var got = false;
-    showVoiceMsg("聞き取っています…冷蔵庫にある食材を話してください。");
+    var state = { cancelled: false, got: false, cancel: function () { rec.abort(); } };
+    listening = state;
+    setMicState(true);
+    // 話し始めないまま待ち続けないよう、10秒で自動的に止める
+    var timer = setTimeout(function () { if (listening === state) { try { rec.stop(); } catch (e) { /* 何もしない */ } } }, 10000);
+    showVoiceMsg("聞き取っています…冷蔵庫にある食材を話してください。やめるときは × を押します。");
     rec.onresult = function (ev) {
-      got = true;
+      if (state.cancelled) return;
+      state.got = true;
       var alts = ev.results[0] ? Array.prototype.map.call(ev.results[0], function (a) { return a.transcript; }) : [];
+      finishListening();
       handleHeard(alts);
     };
     rec.onerror = function (ev) {
-      got = true;
+      if (state.cancelled || ev.error === "aborted") return;
+      state.got = true;
+      finishListening();
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") showVoiceMsg("マイクの使用が許可されていません。設定アプリからSafariのマイクを許可すると使えます。検索欄でキーボードのマイクを使う方法もあります。");
+      else if (ev.error === "no-speech") showVoiceMsg("声が聞こえませんでした。もう一度マイクを押して話してください。");
       else showVoiceMsg("聞き取れませんでした。もう一度お試しください。");
     };
-    rec.onend = function () { if (!got) showVoiceMsg("聞き取れませんでした。もう一度お試しください。"); };
-    try { rec.start(); } catch (e) { showVoiceMsg("音声認識を開始できませんでした。"); }
+    rec.onend = function () {
+      clearTimeout(timer);
+      if (listening === state) finishListening();
+      if (!state.got && !state.cancelled) showVoiceMsg("声が聞こえませんでした。もう一度マイクを押して話してください。");
+    };
+    try { rec.start(); } catch (e) { finishListening(); showVoiceMsg("音声認識を開始できませんでした。"); }
   }
 
   function startVoice() {
+    // 聞き取り中にもう一度押したらキャンセル
+    if (listening) { cancelListening(false); return; }
     Sound.play("tap");
     var SR = plugins.SpeechRecognition;
     if (!isNative || !SR) { startWebVoice(); return; }
+    var state = { cancelled: false, cancel: function () { SR.stop(); } };
+    listening = state;
+    setMicState(true);
     SR.available().then(function (r) {
       if (!r.available) throw new Error("unavailable");
       return SR.checkPermissions();
@@ -267,14 +307,20 @@
       return p.speechRecognition === "granted" ? p : SR.requestPermissions();
     }).then(function (p) {
       if (p.speechRecognition !== "granted") throw new Error("denied");
+      if (state.cancelled) throw new Error("cancelled");
       return SR.start({ language: "ja-JP", maxResults: 3, prompt: "冷蔵庫にある食材を話してください", popup: true, partialResults: false });
     }).then(function (res) {
+      if (state.cancelled) return;
+      finishListening();
       handleHeard((res && res.matches) || []);
     }).catch(function (e) {
+      if (state.cancelled) return;
+      finishListening();
       var m = String(e && e.message || "");
       if (m === "denied") showVoiceMsg("マイクの使用が許可されていません。端末の設定から許可すると使えます。");
       else if (m === "unavailable") showVoiceMsg("この端末では音声入力が使えません。タップで選んでください。");
-      else showVoiceMsg("聞き取れませんでした。もう一度お試しください。");
+      // 音声入力の画面を閉じた（キャンセルした）場合も、話さずに終わった場合もここに来るので、責める言い方にしない
+      else showVoiceMsg("音声入力を終了しました。使うときはもう一度マイクを押してください。");
     });
   }
 
@@ -362,6 +408,7 @@
 
   // ---- 画面の切り替え ----
   function route() {
+    cancelListening(true);
     var h = location.hash || "";
     var m = h.match(/^#recipe-(\d+)$/);
     if (m) renderRecipe(Number(m[1]));
