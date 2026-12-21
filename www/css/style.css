@@ -59,3 +59,21 @@ table.subs td{padding:6px 4px;border-top:1px solid var(--line)}
 .disclaimer{font-size:12px;color:var(--sub);margin:16px 0 0}
 .count{font-size:13px;color:var(--sub);margin-left:auto}
 [hidden]{display:none !important}
+.help{margin-left:auto;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-weight:700;color:var(--sub);cursor:pointer;flex:none}
+.tutorial{position:fixed;inset:0;z-index:20;background:rgba(43,38,34,.55);display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+.tut-card{position:relative;background:var(--bg);border-radius:20px;width:100%;max-width:420px;padding:16px 0 18px;display:flex;flex-direction:column;max-height:100%}
+.tut-skip{position:absolute;top:10px;right:12px;border:0;background:none;color:var(--sub);font-size:14px;padding:6px 8px;cursor:pointer;z-index:1}
+.tut-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;min-height:0}
+.tut-track::-webkit-scrollbar{display:none}
+.tut-slide{flex:0 0 100%;scroll-snap-align:center;padding:24px 22px 0;min-width:0}
+.tut-pic{background:#FFFDF8;border:1px solid var(--line);border-radius:14px;overflow:hidden;aspect-ratio:8/5;display:flex;align-items:center;justify-content:center}
+.tut-pic img{width:100%;height:100%;object-fit:contain}
+.tut-mock{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.tut-mock .badge{font-size:15px;padding:6px 14px}
+.tut-step{font-size:12px;color:var(--sub);margin:14px 0 2px}
+.tut-slide h2{font-size:20px;margin:0 0 6px}
+.tut-slide p{margin:0;font-size:15px;color:var(--ink)}
+.tut-dots{display:flex;gap:6px;justify-content:center;margin:16px 0 12px}
+.tut-dots .dot{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.tut-dots .dot.on{background:var(--accent)}
+.tut-next{margin:0 22px}

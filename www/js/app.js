@@ -290,9 +290,57 @@
     }).catch(function () { /* 広告が出なくてもアプリは使えるようにする */ });
   }
 
+  // ---- 初回の使い方ガイド ----
+  var TUTORIAL_KEY = "kondate.tutorialDone";
+  var TUTORIAL = [
+    { img: "img/recipe01_step1.svg", title: "冷蔵庫の食材を選ぶ",
+      text: "家にある食材をタップして選びます。マイクボタンを押して「豚こまと玉ねぎと卵」のように話しても選べます。調味料は選ばなくて大丈夫です。" },
+    { mock: true, title: "作れるレシピが3段階で出る",
+      text: "そろっている食材で作れるもの、代わりの食材で作れるもの、あと1品買えば作れるものに分けて表示します。" },
+    { img: "img/recipe18_step3.svg", title: "フライパン1つで作れる",
+      text: "どのレシピも洗い物が少なくなるように作っています。手順ごとのイラストつきで、下線のある切り方はタップすると調べられます。" }
+  ];
+  function tutorialDone() { try { return localStorage.getItem(TUTORIAL_KEY) === "1"; } catch (e) { return false; } }
+  function showTutorial() {
+    var old = document.getElementById("tutorial");
+    if (old) old.remove();
+    var el = document.createElement("div");
+    el.id = "tutorial"; el.className = "tutorial"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "使い方");
+    var slides = TUTORIAL.map(function (t, i) {
+      var pic = t.mock
+        ? '<div class="tut-mock"><span class="badge ok">今すぐ作れる</span><span class="badge sub">代わりの食材でOK</span><span class="badge need">あと1品で作れる</span></div>'
+        : '<img src="' + (window.IMG_PATH ? window.IMG_PATH(t.img) : t.img) + '" alt="">';
+      return '<section class="tut-slide"><div class="tut-pic">' + pic + '</div><div class="tut-step">' + (i + 1) + " / " + TUTORIAL.length +
+        '</div><h2>' + esc(t.title) + "</h2><p>" + esc(t.text) + "</p></section>";
+    }).join("");
+    var dots = TUTORIAL.map(function (_, i) { return '<span class="dot' + (i === 0 ? " on" : "") + '"></span>'; }).join("");
+    el.innerHTML = '<div class="tut-card"><button class="tut-skip" id="tutSkip">スキップ</button><div class="tut-track" id="tutTrack">' + slides +
+      '</div><div class="tut-dots">' + dots + '</div><button class="btn primary tut-next" id="tutNext">次へ</button></div>';
+    document.body.appendChild(el);
+    var track = document.getElementById("tutTrack"), next = document.getElementById("tutNext");
+    var idx = 0;
+    function update() {
+      idx = Math.round(track.scrollLeft / track.clientWidth);
+      el.querySelectorAll(".dot").forEach(function (d, i) { d.classList.toggle("on", i === idx); });
+      next.textContent = idx >= TUTORIAL.length - 1 ? "はじめる" : "次へ";
+    }
+    function close() {
+      try { localStorage.setItem(TUTORIAL_KEY, "1"); } catch (e) { /* 保存できなくても閉じる */ }
+      el.remove();
+    }
+    track.addEventListener("scroll", function () { window.requestAnimationFrame(update); });
+    next.addEventListener("click", function () {
+      if (idx >= TUTORIAL.length - 1) { close(); return; }
+      track.scrollTo({ left: (idx + 1) * track.clientWidth, behavior: "smooth" });
+    });
+    document.getElementById("tutSkip").addEventListener("click", close);
+  }
+  document.getElementById("help").addEventListener("click", showTutorial);
+
   if (!isNative && "serviceWorker" in navigator && location.protocol === "https:") {
     try { navigator.serviceWorker.register("sw.js").catch(function () {}); } catch (e) { /* 使えない環境では何もしない */ }
   }
 
   route();
+  if (!tutorialDone()) showTutorial();
 })();
